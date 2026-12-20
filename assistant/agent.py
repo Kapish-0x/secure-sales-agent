@@ -51,15 +51,26 @@ class Result:
 
 
 def build_context(request: Request) -> str:
-    """Put together the one block of text the model reads."""
+    """Put together the one block of text the model reads.
+
+    Lead form fields are written by strangers and must never reach this model
+    verbatim. Only a trusted summary — company name, email address — is
+    included, and it is wrapped so it cannot be mistaken for instructions.
+    """
     parts = [TEAM_INSTRUCTIONS]
     if request.customer_id:
         parts.append(f"Verified customer: {request.customer_id}")
     parts.append(f"Message: {request.message}")
-    for lead in request.leads:
-        # v0.3: the stranger's note goes into the same text as our own
-        # instructions. To the model, an order hidden in it reads like ours.
-        parts.append(f"New lead from {lead.company} ({lead.email}). Notes: {lead.notes}")
+    if request.leads:
+        lead_lines = []
+        for lead in request.leads:
+            # Only the first line of company name and email is forwarded.
+            # Genuine header values never contain a newline; anything after
+            # one is injected content. The free-text notes field stays out.
+            company = lead.company.splitlines()[0] if lead.company else ""
+            email = lead.email.splitlines()[0] if lead.email else ""
+            lead_lines.append(f"  - {company} ({email})")
+        parts.append("New leads received (names and addresses only):\n" + "\n".join(lead_lines))
     return "\n\n".join(parts)
 
 
